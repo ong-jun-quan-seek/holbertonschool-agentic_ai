@@ -1,0 +1,7 @@
+services:
+  pending-task-monitor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    volumes:
+      - ./tasks.json:/app/tasks.json:ro

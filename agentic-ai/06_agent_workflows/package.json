@@ -1,0 +1,13 @@
+{
+  "name": "pending-task-action-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Displays the first pending task action from tasks.json",
+  "main": "monitor.js",
+  "scripts": {
+    "start": "node monitor.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
