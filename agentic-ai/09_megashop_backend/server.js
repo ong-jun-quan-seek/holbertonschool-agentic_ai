@@ -26,7 +26,7 @@ app.post(
       return res.status(400).end();
     }
 
-    console.log('Received bank payment notification');
+    console.log('Received bank payment notification (sender not verified)');
     res.status(200).end();
   },
 );
@@ -42,6 +42,12 @@ app.use((err, _req, res, next) => {
   res.status(500).end();
 });
 
-app.listen(Number(port), () => {
+app.listen(Number(port), (err) => {
+  if (err) {
+    console.error(`MegaShop failed to bind port ${port}: ${err.code ?? err.message}`);
+    process.exitCode = 1;
+    return;
+  }
+
   console.log(`MegaShop listening on port ${port}`);
 });
