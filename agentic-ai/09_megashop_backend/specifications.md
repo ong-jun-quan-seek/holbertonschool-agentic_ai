@@ -1,4 +1,4 @@
-# Product specification: Bank webhook and asynchronous order validation
+# Product specification: Bank webhook, order validation, and status updates
 
 ## Goal
 
@@ -10,7 +10,7 @@ Must have: one inbound webhook that accepts the bank's JSON payment notification
 
 Deployment constraint: `docker-compose.yml` must define the webhook service, a separate Worker service, and a Redis container. Redis serves as the message broker for the validation queue and the available cache; no separate caching behavior is required for this backlog item.
 
-Out of scope: updating orders or payment status, long-term notification archival, reconciling payments, and handling refunds. Queueing a notification for validation is in scope.
+Out of scope for the bank webhook backlog item: updating order or payment status, long-term notification archival, reconciling payments, and handling refunds. Queueing a notification for validation is in scope. Worker-driven order status updates are covered in the separate backlog item below.
 
 ## Requirements and acceptance criteria
 
@@ -31,3 +31,23 @@ Out of scope: updating orders or payment status, long-term notification archival
 
 - **Validation rules:** Confirm which order checks are required and what should happen when a notification fails validation.
 - **Recovery and duplicates:** Confirm how transient Worker errors and repeated notifications should be handled, and whether queued jobs must survive a Redis restart.
+
+## Backlog item: Worker-driven order status updates
+
+**Goal and priority:** Operations staff need order statuses they can trust. The Worker must save valid order status updates in the database, and it must obtain human approval before setting an order to `Refunded`.
+
+**Acceptance criteria**
+
+1. **Other statuses:** Given an otherwise valid update to a status other than `Refunded`, the Worker saves the new status without requiring approval under this rule.
+2. **Awaiting approval:** When a request to set an order to `Refunded` has no human decision, the Worker does not change the order's status as a result of that request. A retry or delay does not count as approval.
+3. **Approved:** When a human approves a specific refund status update, the Worker saves `Refunded` for the order identified by that request. Approval for a different order or request does not qualify.
+4. **Rejected:** When a human rejects the update, the Worker does not set the order to `Refunded` for that request, including if the request is retried.
+
+**Success measure:** Zero Worker-applied `Refunded` updates without prior human approval for the specific change.
+
+**Out of scope:** Issuing a refund, moving money, or changing payment status. This backlog item governs the order status only.
+
+**Decisions to confirm**
+
+- Who may approve or reject a refund status update, and where should they record the decision?
+- After a rejection, may someone submit a new request for the same order?

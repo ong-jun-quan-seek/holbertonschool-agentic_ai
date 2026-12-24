@@ -13,6 +13,8 @@ services:
   worker:
     build: .
     init: true
+    stdin_open: true
+    tty: true
     command: ["node", "worker.js"]
     environment:
       REDIS_URL: redis://redis:6379
