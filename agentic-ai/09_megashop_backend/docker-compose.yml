@@ -2,5 +2,41 @@ services:
   backend:
     build: .
     init: true
+    environment:
+      REDIS_URL: redis://redis:6379
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${MEGASHOP_PORT:-3000}:3000"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    init: true
+    command: ["node", "worker.js"]
+    environment:
+      REDIS_URL: redis://redis:6379
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-https://cloud.langfuse.com}
+    depends_on:
+      redis:
+        condition: service_healthy
+    stop_grace_period: 35s
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 1s
+      retries: 15
+
+volumes:
+  redis-data:

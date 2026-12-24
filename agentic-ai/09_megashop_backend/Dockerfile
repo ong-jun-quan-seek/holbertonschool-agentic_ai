@@ -5,7 +5,7 @@ ENV NODE_ENV=production
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js ./
+COPY server.js worker.js queue.js ./
 
 USER node
 EXPOSE 3000
