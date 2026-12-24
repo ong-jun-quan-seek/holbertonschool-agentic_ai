@@ -1,7 +1,23 @@
+import { Queue } from 'bullmq';
 import express from 'express';
+import Redis from 'ioredis';
+import { queueName, redisUrl } from './queue.js';
 
 const app = express();
 const port = process.env.PORT ?? '3000';
+const redis = new Redis(redisUrl, {
+  enableOfflineQueue: false,
+  maxRetriesPerRequest: 0,
+  commandTimeout: 2000,
+});
+const queue = new Queue(queueName, {
+  connection: redis,
+  defaultJobOptions: {
+    removeOnComplete: true,
+    removeOnFail: 100,
+  },
+});
+queue.on('error', () => console.error('Bank validation queue connection error'));
 
 app.disable('x-powered-by');
 
@@ -15,7 +31,7 @@ app.post(
     next();
   },
   express.text({ type: 'application/json', limit: '100kb', inflate: false }),
-  (req, res) => {
+  async (req, res) => {
     let notification;
     try {
       notification = JSON.parse(req.body);
@@ -26,7 +42,20 @@ app.post(
       return res.status(400).end();
     }
 
-    console.log('Received bank payment notification (sender not verified)');
+    const { amount, currency } = notification;
+    let job;
+    try {
+      if (redis.status !== 'ready') return res.status(503).end();
+      job = await queue.add('analyze-transaction', {
+        amount: Number.isFinite(amount) ? amount : null,
+        currency: typeof currency === 'string' && /^[A-Z]{3}$/.test(currency) ? currency : null,
+      });
+    } catch {
+      console.error('Could not queue bank payment notification');
+      return res.status(503).end();
+    }
+
+    console.log(`Received bank payment notification (sender not verified); job=${job.id}`);
     res.status(200).end();
   },
 );
@@ -42,12 +71,28 @@ app.use((err, _req, res, next) => {
   res.status(500).end();
 });
 
-app.listen(Number(port), (err) => {
+const server = app.listen(Number(port), (err) => {
   if (err) {
     console.error(`MegaShop failed to bind port ${port}: ${err.code ?? err.message}`);
     process.exitCode = 1;
+    redis.disconnect();
     return;
   }
 
   console.log(`MegaShop listening on port ${port}`);
 });
+
+function shutdown() {
+  server.close(async () => {
+    try {
+      await queue.close();
+    } catch {
+      process.exitCode = 1;
+    } finally {
+      redis.disconnect();
+    }
+  });
+}
+
+process.once('SIGINT', shutdown);
+process.once('SIGTERM', shutdown);
